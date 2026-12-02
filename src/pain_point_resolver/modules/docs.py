@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import __version__
-from ..core import env, paths, patterns, scan
+from ..core import env, paths, patterns, redact, scan
 from ..core.module import Context, Module
 from ..core.register import Register
 from ..core.stack import Stack, detect
@@ -85,7 +85,7 @@ def troubleshooting(st: Stack, issues: list[scan.Issue], past: list[dict]) -> st
     ]
     if past:
         for e in past:
-            body.append(f"- #{e['seq']} {e['ts']} · exit {e['exit']} · `{e['cmd']}` · findings: {', '.join(e['findings']) or 'none matched'} · `{e['report']}`")
+            body.append(f"- #{e['seq']} {e['ts']} · exit {e['exit']} · `{redact.redact_text(e['cmd'])}` · findings: {', '.join(e['findings']) or 'none matched'} · `{e['report']}`")
     else:
         body.append("- None recorded yet.")
     body += ["", "## Known failure patterns", "| id | diagnosis | fix | confidence |", "|---|---|---|---|"]
@@ -129,7 +129,7 @@ def handoff(st: Stack, fp: dict, issues: list[scan.Issue], past: list[dict]) -> 
         "", "## Files (depth 3)", "```", *tree, "```", "",
         f"## Open findings ({len(issues)})", scan.issues_markdown(issues),
         "## Recent failures",
-        *([f"- `{e['cmd']}` exit {e['exit']}: {', '.join(e['findings']) or 'unmatched'}\n  last lines: `{' / '.join(e.get('tail', [])[-3:])}`" for e in past] or ["- None recorded."]),
+        *([f"- `{redact.redact_text(e['cmd'])}` exit {e['exit']}: {', '.join(e['findings']) or 'unmatched'}\n  last lines: `{' / '.join(redact.redact_lines(e.get('tail', []))[-3:])}`" for e in past] or ["- None recorded."]),
         "", "## Project rules for any AI or human helper",
         rules.read_text(encoding="utf-8") if rules.is_file() else
         "- None pinned. Put rules every helper must follow in `.ppr/RULES.md`.",

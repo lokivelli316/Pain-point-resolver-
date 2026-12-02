@@ -1,5 +1,6 @@
 """Project stack detection: what is this project, how is it installed and run."""
 from __future__ import annotations
+from .redact import redact_url
 
 import json
 import re
@@ -48,7 +49,7 @@ def project_name(path: Path) -> str:
 
 def detect(root: Path) -> Stack:
     root = Path(root).resolve()
-    st = Stack(root=root, name=project_name(root), remote=_git(root, "remote", "get-url", "origin"))
+    st = Stack(root=root, name=project_name(root), remote=redact_url(_git(root, "remote", "get-url", "origin")))
 
     pkg_json = root / "package.json"
     if pkg_json.is_file():
