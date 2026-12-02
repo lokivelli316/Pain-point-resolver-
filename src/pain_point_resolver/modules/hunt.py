@@ -6,7 +6,7 @@ import shlex
 from datetime import datetime
 from pathlib import Path
 
-from ..core import paths, patterns, runner
+from ..core import paths, patterns, redact, runner
 from ..core.module import Context, Module
 from ..core.register import Register
 from ..core.stack import project_name
@@ -31,7 +31,8 @@ def execute(cmd: list[str], ctx: Context, calm: bool, interval: float, heartbeat
     out = paths.new_run_dir("hunts", project)
     log = out / "output.log"
     shown = shlex.join(cmd)
-    r.step(f"running: {shown}")
+    safe = redact.redact_text(shown)   # what gets stored or shown to an AI
+    r.step(f"running: {safe}")
     r.plain(f"full log: {log}")
 
     result = runner.run_captured(cmd, log, r, calm=calm, min_interval=interval, heartbeat=heartbeat)
@@ -43,7 +44,7 @@ def execute(cmd: list[str], ctx: Context, calm: bool, interval: float, heartbeat
         f"# Hunt report: {project}",
         f"- When: {datetime.now():%Y-%m-%d %H:%M:%S}",
         f"- Directory: `{Path.cwd()}`",
-        f"- Command: `{shown}`",
+        f"- Command: `{safe}`",
         f"- Exit code: **{result.returncode}**",
         f"- Duration: {result.seconds:.1f}s, {result.lines} lines",
         "",
@@ -51,7 +52,7 @@ def execute(cmd: list[str], ctx: Context, calm: bool, interval: float, heartbeat
         patterns.findings_markdown(findings),
         "## Output (last 80 lines, cleaned)",
         "```",
-        *runner.tail(log, 80),
+        *redact.redact_lines(runner.tail(log, 80)),
         "```",
         "",
     ]), encoding="utf-8")
@@ -60,18 +61,18 @@ def execute(cmd: list[str], ctx: Context, calm: bool, interval: float, heartbeat
         entry = errors_register().append({
             "project": project,
             "cwd": str(Path.cwd()),
-            "cmd": shown,
+            "cmd": safe,
             "exit": result.returncode,
             "findings": [f.id for f in findings],
             "report": str(report.relative_to(paths.output_root())),
-            "tail": runner.tail(log, 12),
+            "tail": redact.redact_lines(runner.tail(log, 12)),
         })
         md = paths.output_root() / ERRORS_MD
         if not md.exists():
             md.write_text("# Error register (append-only mirror of errors.jsonl)\n\n", encoding="utf-8")
         with md.open("a", encoding="utf-8") as fh:
             fh.write(f"### #{entry['seq']} · {entry['ts']} · project: {project} · exit {result.returncode}\n")
-            fh.write(f"- Command: `{shown}`\n- Report: `{entry['report']}`\n")
+            fh.write(f"- Command: `{safe}`\n- Report: `{entry['report']}`\n")
             fh.write(patterns.findings_markdown(findings) + "\n")
 
     r.heading("Result")
